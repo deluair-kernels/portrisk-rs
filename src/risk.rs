@@ -131,7 +131,9 @@ impl Model {
     pub fn risk(&self, weights: &[f64]) -> Result<Risk> {
         let b = self.exposures(weights)?;
         let fb: Vec<_> = self.covariance.iter().map(|r| dot(r, &b)).collect();
-        let factor_variance = dot(&b, &fb).max(0.);
+        let quadratic = dot(&b, &fb);
+        check(&[quadratic], 1)?;
+        let factor_variance = quadratic.max(0.);
         let dw: Vec<_> = self
             .specific
             .iter()
