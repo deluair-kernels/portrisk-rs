@@ -1,17 +1,10 @@
-"""Independent numerical checks and local Brinson-Fachler benchmark."""
-import datetime
-import json
-import platform
-import statistics
+"""Independent CLI and C numerical checks."""
 import subprocess
-import time
 from pathlib import Path
 
 import numpy as np
-import scipy
 from numpy.testing import assert_allclose
 from scipy import linalg, optimize
-from scipy.linalg.blas import ddot
 
 ROOT = Path(__file__).resolve().parents[1]
 BIN = ROOT / "target/release/portrisk"
@@ -147,59 +140,5 @@ def parity():
     close(effects.sum(), expected[0]-expected[1])
 
 
-def native(path):
-    lines = subprocess.check_output([ROOT/path], text=True).splitlines()
-    return [list(map(float, line.split())) for line in lines]
-
-
-def measure():
-    n = 1 << 17
-    i = np.arange(n)
-    p, q = (1+2*(i % 2))/(2*n), np.full(n, 1/n)
-    r, s = (i*17 % 127-63)/1024, (i*11 % 97-48)/1024
-    multiplier = np.arange(3*n) % 13 + 1
-    results = {"rust": native("target/release/examples/measure"),
-               "clang": native("target/reference")}
-    for name, dot in [("numpy", np.dot), ("scipy_blas", ddot)]:
-        runs = []
-        for _ in range(10):
-            start = time.perf_counter_ns()
-            a, b = dot(p, r), dot(q, s)
-            dw, dr = p-q, r-s
-            effects = np.column_stack((dw*(s-b), q*dr, dw*dr))
-            ms = (time.perf_counter_ns()-start)/1e6
-            runs.append([ms, float(effects.ravel() @ multiplier), float(a), float(b)])
-            del effects, dw, dr
-        results[name] = runs
-    checksum = results["numpy"][0][1:]
-    for name, runs in results.items():
-        assert len(runs) == 10
-        assert all(row[1:] == checksum and row[0] > 0 for row in runs), (name, runs)
-    times = {name: [r[0] for r in runs[1:]] for name, runs in results.items()}
-    med = {k: statistics.median(v) for k, v in times.items()}
-    ratios = {k: v/med["rust"] for k, v in med.items()}
-    data = dict(kernel="Brinson-Fachler", segments=n, warmups=1, runs=9,
-                utc=datetime.datetime.now(datetime.timezone.utc).isoformat(),
-                host=platform.platform(), python=platform.python_version(),
-                numpy=np.__version__, scipy=scipy.__version__,
-                rust=subprocess.check_output(["rustc", "-V"], text=True).strip(),
-                clang=subprocess.check_output(["clang", "--version"], text=True).splitlines()[0],
-                checksum=dict(zip(["weighted_effects", "portfolio", "benchmark"], checksum)),
-                samples_ms=times, median_ms=med, rust_speedup=ratios)
-    (ROOT/"benchmarks/results.json").write_text(json.dumps(data, indent=2)+"\n")
-    readme = ROOT/"README.md"
-    before, rest = readme.read_text().split("<!-- timing -->")
-    _, after = rest.split("<!-- end timing -->")
-    table = ["| Implementation | Median ms | Reference time / Rust time |",
-             "|---|---:|---:|"]
-    for key, label in [("rust", "Rust release"), ("clang", "Clang -O3"),
-                       ("numpy", "Python / NumPy"), ("scipy_blas", "Python / SciPy BLAS")]:
-        table.append(f"| {label} | {med[key]:.6f} | {ratios[key]:.3f}× |")
-    table.extend(["", f"All runs matched exactly. Weighted effect checksum `{checksum[0]}`."])
-    readme.write_text(before+"<!-- timing -->\n"+"\n".join(table)+"\n<!-- end timing -->"+after)
-    print(med, ratios, checksum)
-
-
 if __name__ == "__main__":
     parity()
-    measure()

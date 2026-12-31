@@ -73,7 +73,7 @@ fn sum(terms: impl Iterator<Item = f64>) -> f64 {
     s + c
 }
 
-fn funded(weights: impl Iterator<Item = f64>) -> Result<()> {
+pub(crate) fn funded(weights: impl Iterator<Item = f64>) -> Result<()> {
     if (sum(weights) - 1.0).abs() <= 1e-12 {
         Ok(())
     } else {
@@ -169,7 +169,7 @@ pub enum Link {
 }
 
 // (exp(a)-exp(b))/(a-b), without cancellation or unnecessary overflow.
-fn log_mean(a: f64, b: f64) -> f64 {
+pub(crate) fn log_mean(a: f64, b: f64) -> f64 {
     let d = (a - b).abs();
     if d == 0.0 {
         a.exp()

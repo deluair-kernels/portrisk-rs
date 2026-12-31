@@ -454,6 +454,64 @@ pub fn eigen_adjust(
     symmetric_mean(out, 1.)
 }
 
+/// Ledoit-Wolf shrinkage to a scaled identity, centered ML covariance (1/T).
+pub fn ledoit_wolf(history: &[Vec<f64>]) -> Result<(Matrix, f64)> {
+    let p = width(history)?;
+    if history.len() < 2 {
+        return Err("need two observations".into());
+    }
+    let n = history.len() as f64;
+    let mut cov = newey_west(history, 0)?;
+    let mu = cov.iter().enumerate().map(|(j, r)| r[j]).sum::<f64>() / p as f64;
+    let fourth = centered(history)?
+        .iter()
+        .map(|x| dot(x, x).powi(2))
+        .sum::<f64>()
+        / n;
+    let norm = cov.iter().map(|x| dot(x, x)).sum::<f64>();
+    let distance = norm - p as f64 * mu * mu;
+    let alpha = if distance <= 0. {
+        0.
+    } else {
+        ((fourth - norm) / n / distance).clamp(0., 1.)
+    };
+    for (j, row) in cov.iter_mut().enumerate() {
+        for x in row.iter_mut() {
+            *x *= 1. - alpha;
+        }
+        row[j] += mu * alpha;
+    }
+    width(&cov)?;
+    Ok((cov, alpha))
+}
+
+/// Normalized exponential weights, weighted mean, population denominator.
+pub fn ewma(history: &[Vec<f64>], half_life: f64) -> Result<Matrix> {
+    let p = width(history)?;
+    if history.len() < 2 || !half_life.is_finite() || half_life <= 0. {
+        return Err("need two observations and positive finite half-life".into());
+    }
+    let mut cov = vec![vec![0.; p]; p];
+    let mut mean = vec![0.; p];
+    let mut delta = vec![0.; p];
+    let mut mass = 0.0_f64;
+    let decay = (-1. / half_life).exp2();
+    let mut weight = 1.;
+    for row in history.iter().rev() {
+        let next = mass + weight;
+        let scale = (weight * mass / next).sqrt();
+        for j in 0..p {
+            let diff = row[j] - mean[j];
+            delta[j] = scale * diff;
+            mean[j] += weight / next * diff;
+        }
+        add_outer(&mut cov, &delta);
+        mass = next;
+        weight *= decay;
+    }
+    symmetric_mean(cov, mass)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

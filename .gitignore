@@ -9,3 +9,7 @@ target/
 __pycache__/
 .venv/
 .DS_Store
+*.log
+*.dta
+/data/*.csv
+/data/*.csv.gz

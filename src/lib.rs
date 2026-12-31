@@ -3,7 +3,9 @@
 #![doc = include_str!("../README.md")]
 #![forbid(unsafe_code)]
 pub mod attribution;
+pub mod batch;
 pub mod estimation;
 pub mod risk;
+pub mod rolling;
 
 pub type Result<T> = std::result::Result<T, String>;
