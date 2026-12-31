@@ -1,0 +1,7 @@
+[package]
+name = "portrisk"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Portfolio attribution, fundamental factor models and active risk budgeting"
+repository = "https://github.com/deluair/portrisk-rs"
